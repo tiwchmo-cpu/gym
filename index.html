@@ -1,65 +1,41 @@
-// Sätze von heute pro Übung, im Speicher des Browsers unter eigenem Schlüssel
-const DRAFT = 'gymDraft';
-let draft = JSON.parse(localStorage.getItem(DRAFT) || '{}');
-const saveDraft = () => localStorage.setItem(DRAFT, JSON.stringify(draft));
-
-function setsOf(ex) {
-  const key = today() + '|' + ex;
-  if (!draft[key]) {
-    const saved = entries.filter(e => e.ex === ex && e.date === today()).sort((a, b) => a.id - b.id);
-    if (saved.length) draft[key] = saved.map(s => ({ w: s.weight, r: s.reps, id: s.id }));
-    else {
-      const l = lastOf(ex);
-      draft[key] = [{ w: l ? l.weight : 0, r: l ? l.reps : 0, id: null }];
-    }
-  }
-  return draft[key];
-}
-
-function renderLog() {
-  $('exlist').innerHTML = exercises().map(x => `<option value="${esc(x)}">`).join('');
-  const p = plan[selDay];
-  if (!p) {
-    $('dayTitle').textContent = 'Noch kein Plan für diesen Tag. Importiere deine Notizen oder tippe unten eine Übung ein.';
-    $('dayList').innerHTML = '';
-    return;
-  }
-  $('dayTitle').textContent = p.name;
-  if (p.name === 'Pause' || !p.exercises.length) { $('dayList').innerHTML = '<span class="muted">Pausentag.</span>'; return; }
-  $('dayList').innerHTML = p.exercises.map((ex, i) => {
-    const sets = setsOf(ex);
-    const anySaved = sets.some(s => s.id);
-    const rows = sets.map((s, n) => `<div class="setrow"><span class="n">${n + 1}</span><button class="b" data-a="wm" data-i="${i}" data-n="${n}">−</button><input data-a="w" data-i="${i}" data-n="${n}" value="${s.w}" inputmode="decimal"><span class="muted">kg</span><button class="b" data-a="wp" data-i="${i}" data-n="${n}">+</button><button class="b" data-a="rm" data-i="${i}" data-n="${n}">−</button><input data-a="r" data-i="${i}" data-n="${n}" value="${s.r}" inputmode="numeric" style="width:48px"><button class="b" data-a="rp" data-i="${i}" data-n="${n}">+</button><button class="x" data-a="del" data-i="${i}" data-n="${n}">✕</button></div>`).join('');
-    return `<div class="ex"><div class="ex-head"><b class="${anySaved ? 'done' : ''}">${anySaved ? '✓ ' : ''}${esc(ex)}</b><button class="del" data-a="rmex" data-i="${i}">✕</button></div>${rows}<button class="addset" data-a="add" data-i="${i}">+ Satz hinzufügen</button></div>`;
-  }).join('') + '<button class="primary" id="saveAll">Alle Sätze speichern</button>';
-
-  const root = $('dayList');
-  root.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
-    const ex = plan[selDay].exercises[+b.dataset.i], sets = setsOf(ex), n = +b.dataset.n, a = b.dataset.a;
-    if (a === 'wp') sets[n].w = Math.round(((num(sets[n].w) || 0) + STEP) * 100) / 100;
-    if (a === 'wm') sets[n].w = Math.max(0, Math.round(((num(sets[n].w) || 0) - STEP) * 100) / 100);
-    if (a === 'rp') sets[n].r = (parseInt(sets[n].r) || 0) + 1;
-    if (a === 'rm') sets[n].r = Math.max(0, (parseInt(sets[n].r) || 0) - 1);
-    if (a === 'add') { const last = sets[sets.length - 1] || { w: 0, r: 0 }; sets.push({ w: last.w, r: last.r, id: null }); }
-    if (a === 'del') { const gone = sets.splice(n, 1)[0]; if (gone && gone.id) { entries = entries.filter(e => e.id !== gone.id); persist(); } }
-    if (a === 'rmex') { plan[selDay].exercises.splice(+b.dataset.i, 1); persistPlan(); }
-    saveDraft(); renderLog();
-  });
-  root.querySelectorAll('input[data-a]').forEach(inp => inp.onchange = () => {
-    const ex = plan[selDay].exercises[+inp.dataset.i], sets = setsOf(ex), n = +inp.dataset.n;
-    if (inp.dataset.a === 'w') sets[n].w = num(inp.value) || 0;
-    else sets[n].r = parseInt(inp.value) || 0;
-    saveDraft();
-  });
-  $('saveAll').onclick = () => {
-    plan[selDay].exercises.forEach(ex => {
-      const sets = setsOf(ex);
-      sets.forEach(s => {
-        if (!(num(s.w) >= 0) || !(parseInt(s.r) > 0)) return;
-        if (s.id) { const e = entries.find(x => x.id === s.id); if (e) { e.weight = num(s.w); e.reps = parseInt(s.r); } }
-        else { const id = Date.now() + Math.random(); entries.push({ id, ex, weight: num(s.w), reps: parseInt(s.r), date: today() }); s.id = id; }
-      });
-    });
-    persist(); saveDraft(); render();
-  };
-}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #0b0b0c; color: #f2f2f3; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+header { padding: 24px 20px 12px; font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+nav { display: flex; gap: 4px; padding: 0 20px 16px; }
+nav button { flex: 1; padding: 10px 4px; border: 0; border-radius: 999px; background: transparent; color: #7c7c85; font-size: 14px; }
+nav button.active { background: #1b1b1f; color: #fff; }
+section { display: none; padding: 0 20px 48px; }
+section.active { display: block; }
+input, select, textarea { width: 100%; padding: 14px; margin: 6px 0; border-radius: 14px; border: 0; background: #17171a; color: #f2f2f3; font-size: 16px; font-family: inherit; }
+textarea { height: 240px; }
+.row { display: flex; gap: 8px; align-items: center; }
+button.primary { width: 100%; padding: 16px; margin-top: 10px; border: 0; border-radius: 14px; background: #4f8cff; color: #fff; font-size: 16px; font-weight: 600; }
+button.second { width: 100%; padding: 14px; margin-top: 8px; border: 0; border-radius: 14px; background: #17171a; color: #4f8cff; font-size: 15px; font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 6px; flex: 1; }
+.stepper input { text-align: center; margin: 6px 0; }
+.stepper button { width: 46px; height: 46px; flex: none; border: 0; border-radius: 14px; background: #1b1b1f; color: #f2f2f3; font-size: 22px; }
+.label { font-size: 12px; color: #7c7c85; margin-top: 10px; letter-spacing: 0.4px; text-transform: uppercase; }
+.card { background: #131316; border-radius: 18px; padding: 6px 16px; margin: 10px 0; }
+.entry { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid #1f1f24; gap: 8px; }
+.entry:last-child { border: 0; }
+.tap { cursor: pointer; }
+.del { background: none; border: 0; color: #5b5b63; font-size: 18px; padding: 6px; }
+.big { font-size: 30px; font-weight: 700; color: #4f8cff; }
+.muted { color: #7c7c85; font-size: 13px; }
+.hint { background: #131316; border-radius: 14px; padding: 12px; margin: 8px 0; font-size: 14px; color: #8fb3ff; }
+.pr { background: #12301f; color: #7fe3a5; border-radius: 14px; padding: 14px; margin: 8px 0; font-weight: 600; text-align: center; }
+.days { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 12px; }
+.days button { flex: none; min-width: 48px; padding: 10px 8px; border: 0; border-radius: 999px; background: transparent; color: #7c7c85; font-size: 14px; }
+.days button.sel { background: #4f8cff; color: #fff; }
+.days button.today:not(.sel) { color: #fff; box-shadow: inset 0 0 0 1px #4f8cff; }
+.done { color: #7fe3a5; }
+.ex { padding: 14px 0; border-bottom: 1px solid #1f1f24; }
+.ex:last-child { border: 0; }
+.ex-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.setrow { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.setrow .n { width: 22px; color: #7c7c85; font-size: 13px; }
+.setrow input { margin: 0; padding: 10px; text-align: center; width: 64px; }
+.setrow .b { width: 34px; height: 34px; border: 0; border-radius: 10px; background: #1b1b1f; color: #f2f2f3; font-size: 18px; flex: none; }
+.setrow .x { color: #5b5b63; background: none; border: 0; font-size: 16px; margin-left: auto; }
+.addset { background: none; border: 0; color: #4f8cff; font-size: 14px; padding: 8px 0; }
+canvas { width: 100%; height: 220px; background: #131316; border-radius: 18px; }
